@@ -13,8 +13,13 @@ android {
         targetSdk 35
         // 0.10.21: Trading Account parity with Dexicon 0.3.69 - "Search the archive again" + "About this account" in the wallet;
         // the archive pass re-opens when the node lost the account's script rows; the seeds explained in setup.
-        versionCode 1021
-        versionName "0.10.21"
+        // 0.10.22: the node IPC SDK pins the node app's signer (review 23 Nov, MAJOR-C): app/libs/minimaapi.aar (no
+        // signer check: an app installed under an unclaimed node package could answer every command, and in node-seed
+        // setup return an attacker-chosen seedrandom base) is replaced by the reviewed source SDK vendored verbatim
+        // from AtomiX (scripts/vendor-sdk.sh, --check), which also reads Minima Core 1.8 chunked replies; the manifest
+        // queries the SDK's node list.
+        versionCode 1022
+        versionName "0.10.22"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -73,7 +78,8 @@ dependencies {
     // Doze-safe periodic background work (Layer-5 beacon re-announce while the owner is away)
     implementation 'androidx.work:work-runtime:2.9.1'
 
-    implementation files('libs/minimaapi.aar')
+    // The node IPC SDK is compiled from source under com.eurobuddha.minimaapi, vendored verbatim from AtomiX
+    // (scripts/vendor-sdk.sh; --check fails if a prebuilt SDK comes back): it pins the node app's signer.
     // Pandamonium's pinned Minima wire codecs for proof-only MegaMMR recovery.
     implementation files('libs/minima.jar')
     // PocketWeb's provider-independent SHA3 implementation works on Samsung Android.
