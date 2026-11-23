@@ -177,6 +177,13 @@ public class WalletView extends BaseView {
             TextView words = mono("Show Trading Account words", 14f, Design.accent(), true);
             words.setPadding(0, dp(12), 0, dp(12));
             words.setOnClickListener(v -> com.eurobuddha.account.AccountSetup.reveal(act)); box.addView(words);
+            // the shared account's own screens (vendored from Dexicon): the same texts as Dexicon's TRADING ACCOUNT section
+            TextView search = mono("Search the archive again", 14f, Design.accent(), true);
+            search.setPadding(0, dp(12), 0, dp(12));
+            search.setOnClickListener(v -> com.eurobuddha.account.AccountSetup.searchArchive(act, act.node())); box.addView(search);
+            TextView about = mono("About this account", 14f, Design.accent(), true);
+            about.setPadding(0, dp(12), 0, dp(12));
+            about.setOnClickListener(v -> com.eurobuddha.account.AccountSetup.about(act)); box.addView(about);
         }
         if (act.node().hasInterruptedWrite()) {
             TextView resolve = mono("Resolve interrupted write", 14f, Design.amber(), true);

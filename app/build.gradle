@@ -11,8 +11,10 @@ android {
         applicationId "com.eurobuddha.pandapools" + (project.hasProperty('stockTest') ? '.stock' : '')
         minSdk 28
         targetSdk 35
-        versionCode 1020
-        versionName "0.10.20"
+        // 0.10.21: Trading Account parity with Dexicon 0.3.69 - "Search the archive again" + "About this account" in the wallet;
+        // the archive pass re-opens when the node lost the account's script rows; the seeds explained in setup.
+        versionCode 1021
+        versionName "0.10.21"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
