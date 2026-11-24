@@ -551,7 +551,10 @@ public class MainActivity extends AppCompatActivity {
         // Dexicon on this phone (the alternative to AtomiX + PandaPools): its hand-over banner owns that. AtomiX alongside
         // is fine — the two share the Trading Account, each signing its own leaf share.
         if (com.eurobuddha.account.Family.otherInstalled(this) != null) return;
-        if (offering || node == null || com.eurobuddha.account.Account.get(this, node) != null) { lockedTries = 0; return; }
+        if (offering || node == null) { lockedTries = 0; return; }
+        if (com.eurobuddha.account.Account.get(this, node) != null) {   // open: show what the person must know (another device signing, ...)
+            lockedTries = 0; com.eurobuddha.account.AccountSetup.warnings(this, node); return;
+        }
         if (com.eurobuddha.account.Account.exists(this)) {   // vault present but the keystore is busy: retry, delete nothing
             ui.removeCallbacks(retryOffer);
             if (++lockedTries <= 6) { ui.postDelayed(retryOffer, 5_000); return; }
