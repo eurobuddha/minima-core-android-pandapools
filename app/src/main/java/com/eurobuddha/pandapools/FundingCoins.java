@@ -28,6 +28,7 @@ final class FundingCoins {
     private final BigDecimal need;
     private final Set<String> exclude;
     private final Done done;
+    private final boolean singleBeaconCoin;
     private final List<Coin> candidates = new ArrayList<>();
     private final Set<String> ids = new HashSet<>();
     private final List<Slice> slices = new ArrayList<>();
@@ -38,13 +39,17 @@ final class FundingCoins {
         final String address; final BigDecimal amount;
         Slice(String address, BigDecimal amount) { this.address = address; this.amount = amount; }
     }
-    private FundingCoins(Command node, String token, BigDecimal need, Set<String> exclude, Done done) {
+    private FundingCoins(Command node, String token, BigDecimal need, Set<String> exclude, boolean singleBeaconCoin, Done done) {
+        this.singleBeaconCoin = singleBeaconCoin;
         this.node = node; this.token = token; this.need = need; this.done = done;
         this.exclude = new HashSet<>();
         if (exclude != null) for (String a : exclude) if (a != null) this.exclude.add(a.toLowerCase(Locale.ROOT));
     }
     static void select(Command node, String token, BigDecimal need, Set<String> exclude, Done done) {
-        FundingCoins scan = new FundingCoins(node, token, need, exclude, done);
+        select(node, token, need, exclude, false, done);
+    }
+    static void select(Command node, String token, BigDecimal need, Set<String> exclude, boolean singleBeaconCoin, Done done) {
+        FundingCoins scan = new FundingCoins(node, token, need, exclude, singleBeaconCoin, done);
         if (!hex(token) || need == null || need.signum() < 0) { scan.fail("Invalid funding request."); return; }
         if (need.signum() == 0) { done.ok(new ArrayList<>(), BigDecimal.ZERO); return; }
         scan.start();
@@ -137,7 +142,7 @@ final class FundingCoins {
         });
     }
     private void nextSlice(int i) {
-        if (canCover() || i >= slices.size()) { finish(); return; }
+        if (i >= slices.size() || (!singleBeaconCoin && canCover())) { finish(); return; }
         String addr = slices.get(i).address;
         // Counts gathered while ranking can grow stale. Recheck immediately before each slice.
         node.run("balance tokenid:" + token + " address:" + addr, new NodeApi.Cb() {
@@ -155,7 +160,7 @@ final class FundingCoins {
                 + (address.isEmpty() ? "" : " address:" + address), new NodeApi.Cb() {
             public void onResult(JSONObject j) {
                 JSONArray arr = rows(j);
-                if (arr == null) { fail("The node could not return wallet coins."); return; }
+                if (arr == null || (singleBeaconCoin && (!Boolean.TRUE.equals(j.opt("status")) || Boolean.TRUE.equals(j.opt("pending"))))) { fail("The node could not return wallet coins."); return; }
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject raw = arr.optJSONObject(i);
                     if (raw == null) { fail("Invalid wallet coin reply."); return; }
@@ -166,7 +171,7 @@ final class FundingCoins {
                             || (!address.isEmpty() && !address.equalsIgnoreCase(c.address))) { fail("Unexpected wallet coin reply."); return; }
                     // Reuse PandaDEX's stateless funding rule: preserve state-bearing assets.
                     Object state = raw.opt("state");
-                    if (raw.optBoolean("spent", false) || exclude.contains(c.address.toLowerCase(Locale.ROOT))
+                    if ((singleBeaconCoin && !Boolean.FALSE.equals(raw.opt("spent"))) || raw.optBoolean("spent", false) || exclude.contains(c.address.toLowerCase(Locale.ROOT))
                             || (state instanceof JSONArray && ((JSONArray) state).length() > 0)
                             || (state instanceof JSONObject && ((JSONObject) state).length() > 0)) continue;
                     BigDecimal amount = Util.decOr(c.amount, null);
@@ -203,6 +208,25 @@ final class FundingCoins {
     private void finish() {
         if (finished) return;
         CoinLock.prune();
+        if (singleBeaconCoin) {
+            Coin best = null;
+            BigDecimal bestAmount = null;
+            synchronized (CoinLock.class) {
+                for (Coin c : candidates) {
+                    BigDecimal amount = new BigDecimal(c.amount);
+                    if (!CoinLock.isReserved(c.coinid) && amount.compareTo(need) >= 0
+                            && (bestAmount == null || amount.compareTo(bestAmount) < 0)) {
+                        best = c;
+                        bestAmount = amount;
+                    }
+                }
+                if (best != null) CoinLock.reserve(java.util.Collections.singletonList(best));
+            }
+            if (best == null) { fail("No available MINIMA coin covers the beacon."); return; }
+            finished = true;
+            done.ok(java.util.Collections.singletonList(best), bestAmount);
+            return;
+        }
         if (canCover()) {
             List<Coin> pick = new ArrayList<>(); BigDecimal sum = BigDecimal.ZERO;
             for (Coin c : candidates) if (!CoinLock.isReserved(c.coinid)) {
