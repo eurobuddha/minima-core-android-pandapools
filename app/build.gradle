@@ -18,8 +18,8 @@ android {
         // setup return an attacker-chosen seedrandom base) is replaced by the reviewed source SDK vendored verbatim
         // from AtomiX (scripts/vendor-sdk.sh, --check), which also reads Minima Core 1.8 chunked replies; the manifest
         // queries the SDK's node list.
-        versionCode 1026
-        versionName "0.10.26"
+        versionCode 1027
+        versionName "0.10.27"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
