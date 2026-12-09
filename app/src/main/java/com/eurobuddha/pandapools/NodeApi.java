@@ -48,6 +48,9 @@ public class NodeApi implements com.eurobuddha.account.Transport {
     private static volatile boolean failedWriteAcknowledgement;
     Context context() { return mContext.getApplicationContext(); }
 
+    /** True when this phone signs (the Trading Account) and every post must fit the node link (0.10.30). */
+    public boolean phoneSigns() { return com.eurobuddha.account.Account.exists(context()); }
+
     static boolean writesFunds(String command) {
         String verb = command == null ? "" : command.trim().split("\\s+", 2)[0];
         return verb.equals("sign") || verb.equals("txnsign") || verb.equals("txnpost") || verb.equals("send")

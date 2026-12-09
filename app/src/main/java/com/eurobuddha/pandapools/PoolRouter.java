@@ -31,6 +31,18 @@ public final class PoolRouter {
     /** Water-filling granularity — more steps = finer optimum, still trivial for ≤8 pools on-device. */
     private static final int STEPS = 128;
 
+    /** Pools a phone-signed (Trading Account) quote routes through. The phone refuses to sign a post that would be over
+     *  40,000 hex (VirtualWallet.signInputs measures the row with its real coin + script proofs, then adds 12,000 per
+     *  account key still to sign), and every token coin carries the token's whole descriptor while every pool brings its
+     *  ~2,600-hex covenant. Measured with minima.jar for MxUSD (~247-char descriptor), one funding coin, MMR depth 30:
+     *  2 pools ~39,000 real; 3 pools over (the owner's refused "~41,992" swap, 9 Dec 2026). PoolTxn drops a pool and
+     *  rebuilds, within REROUTE_TOLERANCE of the confirmed quote, when the phone still refuses for size (several funding
+     *  coins or keys), so this keeps the quote equal to what executes in the common case. */
+    public static final int PHONE_POOLS = 2;
+
+    /** The pool cap for a quote: {@link #PHONE_POOLS} when this phone signs, else {@link #MAX_POOLS}. */
+    public static int maxPools(boolean phoneSigns) { return phoneSigns ? PHONE_POOLS : MAX_POOLS; }
+
     private PoolRouter() {}
 
     public static final class Alloc {
@@ -48,8 +60,19 @@ public final class PoolRouter {
         public BigDecimal effPrice = BigDecimal.ZERO;   // realised out/in (direction-aware, token per MINIMA)
         public int poolsAvailable = 0;                  // funded pools for the pair
         public int poolsUsed = 0;                       // pools the trade actually touches
-        public boolean capped = false;                  // more pools existed than MAX_POOLS
+        public boolean capped = false;                  // more pools existed than maxPools
+        public int maxPools = MAX_POOLS;                // the cap this route was made with
+        public BigDecimal quotedOut;                    // what the user confirmed, kept across size re-routes (null: none yet)
         public boolean ok = false;
+
+        /** Take {@code r}'s legs and amounts in place: PoolTxn re-routes through fewer pools when the phone refuses
+         *  a post for size, and the caller's route then holds what was sent (receipts read it after the result). */
+        void adopt(Route r) {
+            if (quotedOut == null) quotedOut = totalOut;
+            allocs.clear(); allocs.addAll(r.allocs);
+            totalIn = r.totalIn; totalOut = r.totalOut; spotBefore = r.spotBefore; effPrice = r.effPrice;
+            poolsUsed = r.poolsUsed; maxPools = r.maxPools; capped = capped || r.capped; ok = r.ok;
+        }
     }
 
     /**
@@ -57,7 +80,13 @@ public final class PoolRouter {
      * = pay MINIMA get token, else pay token get MINIMA.
      */
     public static Route route(List<Pool> pairPools, boolean minimaToToken, BigDecimal totalIn) {
+        return route(pairPools, minimaToToken, totalIn, MAX_POOLS);
+    }
+
+    /** {@link #route(List, boolean, BigDecimal)} through at most {@code maxPools} pools (the deepest), 1..MAX_POOLS. */
+    public static Route route(List<Pool> pairPools, boolean minimaToToken, BigDecimal totalIn, int maxPools) {
         Route r = new Route();
+        r.maxPools = Math.max(1, Math.min(MAX_POOLS, maxPools));
         if (pairPools == null || totalIn == null || totalIn.signum() <= 0) return r;
 
         List<Pool> pools = new ArrayList<>();
@@ -68,10 +97,10 @@ public final class PoolRouter {
         r.poolsAvailable = pools.size();
         if (pools.isEmpty()) return r;
 
-        // prefer the deepest pools when more than MAX_POOLS exist
-        if (pools.size() > MAX_POOLS) {
+        // prefer the deepest pools when more than maxPools exist
+        if (pools.size() > r.maxPools) {
             pools.sort(Comparator.comparing((Pool p) -> p.reserveM).reversed());
-            pools = new ArrayList<>(pools.subList(0, MAX_POOLS));
+            pools = new ArrayList<>(pools.subList(0, r.maxPools));
             r.capped = true;
         }
         r.spotBefore = VirtualCurve.aggregatePrice(pools);
